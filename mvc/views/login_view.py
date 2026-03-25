@@ -1,12 +1,19 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QFormLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, 
-    QPushButton, QVBoxLayout, QWidget
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
 )
 
+
 class LoginView(QWidget):
-    login_requested = Signal(str, str) # email, password
-    profile_selected = Signal(str)     # email
+    login_requested = Signal(str, str)  # email, password
+    profile_selected = Signal(str)  # email
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,7 +44,6 @@ class LoginView(QWidget):
 
         self.status_label = QLabel()
         layout.addWidget(self.status_label)
-        layout.addStretch()
 
     def set_profiles(self, profiles: list[str]):
         self.profile_list.clear()

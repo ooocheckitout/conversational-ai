@@ -49,7 +49,7 @@ class TestScenarios:
 
         print(f"Found {len(messages)} message(s).")
         for m in messages:
-            print(f"  {m.sender} ({m.date}): {m.body[:80]}")
+            print(f"  [{m.sender_id}] {m.sender} ({m.date}): {m.body[:80]}")
 
         assert len(messages) > 0, (
             "No messages returned — the page structure may have changed."

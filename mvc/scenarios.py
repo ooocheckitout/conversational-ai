@@ -40,11 +40,13 @@ class Scenarios:
         state_path = AUTH_DIR / f"{credentials.email}.json"
         page.context.storage_state(path=str(state_path))
         self._run_dir.save_html(page.content(), "login.html")
-        logger.info(f"Login successful. Session saved to {state_path}.")
+        user_id = str(page.evaluate("() => GLOBAL_user_id"))
+        logger.info(f"Login successful. Session saved to {state_path}. User ID: {user_id}.")
         return Profile(
             email=credentials.email,
             state_path=state_path,
             profile_url=page.url,
+            user_id=user_id,
         )
 
     def fetch_dialogs(
@@ -101,6 +103,18 @@ class Scenarios:
             date_el = item.locator("div.date")
             date = date_el.inner_text().strip() if date_el.count() else ""
 
-            messages.append(Message(sender=sender, body=body, date=date))
+            sender_id = item.get_attribute("data-user-id") or ""
 
+            messages.append(Message(sender=sender, body=body, date=date, sender_id=sender_id))
+
+        logger.info(f"Fetched {len(messages)} messages for dialog with {dialog.sender}.")
         return messages
+
+    def send_message(self, page: Page, dialog: Dialog, text: str) -> None:
+        logger.info(f"Sending message to {dialog.sender}.")
+        page.goto(dialog.url)
+        page.wait_for_load_state("networkidle")
+        page.locator("#profile-dialog-messages-textarea").fill(text)
+        page.locator("#profile-dialog-messages-form > button").click()
+        page.wait_for_load_state("networkidle")
+        logger.info(f"Message sent to {dialog.sender}.")

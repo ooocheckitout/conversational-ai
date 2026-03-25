@@ -5,3 +5,5 @@ PySide6-Addons
 pytest
 pytest-qt
 pytest-mock
+langchain
+langchain-google-genai
