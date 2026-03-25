@@ -5,6 +5,7 @@ from mvc.models.dialog import Dialog
 class DialogsView(QWidget):
     dialog_selected = Signal(object) # Emit the selected Dialog object
     back_requested = Signal()
+    refresh_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -18,6 +19,10 @@ class DialogsView(QWidget):
         self.dialog_list = QListWidget()
         self.dialog_list.itemDoubleClicked.connect(self._on_dialog_opened)
         layout.addWidget(self.dialog_list)
+
+        self.refresh_btn = QPushButton("Refresh")
+        self.refresh_btn.clicked.connect(self.refresh_requested.emit)
+        layout.addWidget(self.refresh_btn)
 
         self.back_btn = QPushButton("Back to Login")
         self.back_btn.clicked.connect(self.back_requested.emit)
@@ -33,6 +38,7 @@ class DialogsView(QWidget):
     
     def set_controls_enabled(self, enabled: bool):
         self.dialog_list.setEnabled(enabled)
+        self.refresh_btn.setEnabled(enabled)
         self.back_btn.setEnabled(enabled)
 
     def _on_dialog_opened(self, item: QListWidgetItem):

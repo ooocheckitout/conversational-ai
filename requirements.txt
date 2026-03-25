@@ -2,3 +2,6 @@ playwright
 python-dotenv
 PySide6-Essentials
 PySide6-Addons
+pytest
+pytest-qt
+pytest-mock
