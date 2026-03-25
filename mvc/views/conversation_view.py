@@ -1,19 +1,19 @@
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
-    QListWidgetItem,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSplitter,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
 
 from mvc.models.dialog import Dialog
 from mvc.models.message import Message
@@ -23,8 +23,6 @@ class ConversationView(QWidget):
     dialog_selected = Signal(object)  # Dialog
     back_requested = Signal()
     refresh_requested = Signal()
-    message_submitted = Signal(str)  # message text
-    suggest_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -83,6 +81,10 @@ class ConversationView(QWidget):
 
         self.dialog_list = QListWidget()
         self.dialog_list.itemClicked.connect(self._on_dialog_clicked)
+        self.dialog_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.dialog_list.customContextMenuRequested.connect(
+            self._on_dialog_context_menu
+        )
         layout.addWidget(self.dialog_list, stretch=1)
 
         return panel
@@ -110,39 +112,7 @@ class ConversationView(QWidget):
         self._scroll_area.setWidget(self._messages_container)
         layout.addWidget(self._scroll_area, stretch=1)
 
-        layout.addWidget(self._build_compose_bar())
-
         return panel
-
-    def _build_compose_bar(self) -> QWidget:
-        bar = QWidget()
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(4)
-
-        self.compose_input = QTextEdit()
-        self.compose_input.setObjectName("profile-dialog-messages-textarea")
-        self.compose_input.setFixedHeight(60)
-        self.compose_input.setPlaceholderText("Write a message…")
-        self.compose_input.setEnabled(False)
-        row.addWidget(self.compose_input, stretch=1)
-
-        self.suggest_btn = QPushButton("Suggest ✦")
-        self.suggest_btn.setObjectName("profile-dialog-messages-suggest")
-        self.suggest_btn.setFixedHeight(60)
-        self.suggest_btn.setEnabled(False)
-        self.suggest_btn.clicked.connect(self._on_suggest_clicked)
-
-        row.addWidget(self.suggest_btn)
-
-        self.send_btn = QPushButton("Send")
-        self.send_btn.setObjectName("profile-dialog-messages-send")
-        self.send_btn.setFixedHeight(60)
-        self.send_btn.setEnabled(False)
-        self.send_btn.clicked.connect(self._on_send_clicked)
-        row.addWidget(self.send_btn)
-
-        return bar
 
     # ------------------------------------------------------------------
     # Public setters (called by the controller)
@@ -153,10 +123,12 @@ class ConversationView(QWidget):
         self.dialog_list.clear()
         for d in dialogs:
             prefix = "● " if d.unread else "  "
-            self.dialog_list.addItem(f"{prefix}{d.sender}\n{d.subject}  —  {d.date}")
+            self.dialog_list.addItem(
+                f"{prefix}{d.contact_name}\n{d.subject}  —  {d.date}"
+            )
 
     def set_messages(self, dialog: Dialog, messages: list[Message]) -> None:
-        self.messages_header.setText(f"Messages — {dialog.sender}")
+        self.messages_header.setText(f"Messages — {dialog.contact_name}")
         self._clear_messages()
         for m in messages:
             self._messages_layout.insertWidget(
@@ -165,21 +137,14 @@ class ConversationView(QWidget):
             )
         # Scroll to top after loading
         self._scroll_area.verticalScrollBar().setValue(0)
-        self.compose_input.setEnabled(True)
-        self.send_btn.setEnabled(True)
-        self.suggest_btn.setEnabled(True)
 
     def set_controls_enabled(self, enabled: bool) -> None:
         self.dialog_list.setEnabled(enabled)
         self.refresh_btn.setEnabled(enabled)
         self.back_btn.setEnabled(enabled)
-        self.suggest_btn.setEnabled(
-            enabled if self.compose_input.isEnabled() else False
-        )
 
     def set_compose_text(self, text: str) -> None:
-        self.compose_input.setPlainText(text)
-        self.suggest_btn.setEnabled(True)
+        pass
 
     def set_loading(self, loading: bool) -> None:
         """Show a temporary placeholder while messages are being fetched."""
@@ -225,21 +190,21 @@ class ConversationView(QWidget):
 
         return card
 
-    def _on_dialog_clicked(self, item: QListWidgetItem) -> None:
+    def _on_dialog_clicked(self, item) -> None:
         row = self.dialog_list.row(item)
         if 0 <= row < len(self._dialogs):
-            self.set_loading(True)
-            self.set_controls_enabled(False)
             self.dialog_selected.emit(self._dialogs[row])
 
-    def _on_send_clicked(self) -> None:
-        text = self.compose_input.toPlainText().strip()
-        if not text:
+    def _on_dialog_context_menu(self, pos) -> None:
+        item = self.dialog_list.itemAt(pos)
+        if item is None:
             return
-        self.compose_input.clear()
-        self.set_controls_enabled(False)
-        self.message_submitted.emit(text)
-
-    def _on_suggest_clicked(self) -> None:
-        self.suggest_btn.setEnabled(False)
-        self.suggest_requested.emit()
+        row = self.dialog_list.row(item)
+        if not (0 <= row < len(self._dialogs)):
+            return
+        dialog = self._dialogs[row]
+        menu = QMenu(self)
+        open_action = menu.addAction("Open in browser")
+        action = menu.exec(self.dialog_list.mapToGlobal(pos))
+        if action == open_action:
+            QDesktopServices.openUrl(QUrl(dialog.url))

@@ -1,6 +1,6 @@
 import os
 import logging
-from PySide6.QtCore import Qt, QObject, Signal
+from PySide6.QtCore import Qt, QObject, Signal, QTimer
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -12,13 +12,10 @@ from PySide6.QtWidgets import (
 
 from mvc.scenarios import AUTH_DIR
 from mvc.run_dir import RunDir
-from mvc.models.dialog import Dialog
-from mvc.models.message import Message
 from mvc.models.profile import Profile
 from mvc.views.login_view import LoginView
 from mvc.views.conversation_view import ConversationView
-from mvc.controllers.worker import PlaywrightWorker
-from mvc.controllers.ai_worker import AiWorker
+from mvc.controllers.app_worker import AppWorker
 
 logger = logging.getLogger(__name__)
 
@@ -102,25 +99,21 @@ class MainController(QMainWindow):
             lambda: self.stack.setCurrentIndex(0)
         )
         self.conversation_view.refresh_requested.connect(self.handle_refresh_dialogs)
-        self.conversation_view.message_submitted.connect(self.handle_message_submitted)
-        self.conversation_view.suggest_requested.connect(self.handle_suggest_requested)
 
-        # Initialize the state models and background worker
-        self.worker = PlaywrightWorker(run_dir=run_dir)
+        # Single background worker — owns both browser automation and AI inference
+        self.worker = AppWorker(run_dir=run_dir)
         self.worker.logged_in.connect(self.on_logged_in)
         self.worker.dialogs_ready.connect(self.on_dialogs_ready)
         self.worker.messages_ready.connect(self.on_messages_ready)
-        self.worker.message_sent.connect(self.on_message_sent)
+        self.worker.agent_cycle_done.connect(self.on_agent_cycle_done)
         self.worker.error.connect(self.on_error)
 
-        # AI worker — runs independently of Playwright
-        self.ai_worker = AiWorker(parent=self)
-        self.ai_worker.suggestion_ready.connect(self.on_suggestion_ready)
-        self.ai_worker.error.connect(self.on_error)
+        self._agent_timer = QTimer(self)
+        self._agent_timer.setInterval(60_000)
+        self._agent_timer.timeout.connect(lambda: self.worker.submit("agent_cycle"))
 
-        self.current_dialog = None
-        self._current_messages: list[Message] = []
         self._current_profile: Profile | None = None
+        self._messages_store: dict[str, tuple] = {}  # url → (Dialog, list[Message])
 
         # Load initial data
         self.load_profiles()
@@ -146,46 +139,37 @@ class MainController(QMainWindow):
 
     def handle_refresh_dialogs(self):
         self.conversation_view.set_controls_enabled(False)
-        self.worker.submit("fetch_dialogs")
+        self.worker.submit("agent_cycle")
 
-    def handle_dialog_selected(self, dialog: Dialog):
-        self.current_dialog = dialog
-        self.worker.submit("fetch_messages", dialog=dialog)
-
-    def handle_message_submitted(self, text: str):
-        self.worker.submit("send_message", dialog=self.current_dialog, text=text)
-
-    def handle_suggest_requested(self):
-        assert self._current_profile is not None, "Suggest requested before login completed."
-        self.ai_worker.submit(
-            "suggest",
-            messages=self._current_messages,
-            my_user_id=self._current_profile.user_id,
-        )
+    def handle_dialog_selected(self, dialog):
+        entry = self._messages_store.get(dialog.url)
+        if entry is not None:
+            self.conversation_view.set_messages(*entry)
+        else:
+            logger.info(
+                f"No messages available yet for dialog with {dialog.contact_name}."
+            )
 
     # --- Worker -> View Updates ---
 
     def on_logged_in(self, profile: Profile):
         self._current_profile = profile
-        self.login_view.set_status("Fetching dialogs...")
-        self.worker.submit("fetch_dialogs")
+        self.login_view.set_status("Running agent...")
+        self.worker.submit("agent_cycle")
+        self._agent_timer.start()
 
-    def on_dialogs_ready(self, dialogs: list[Dialog]):
+    def on_dialogs_ready(self, dialogs):
         self.login_view.set_status("")
         self.login_view.set_controls_enabled(True)
         self.conversation_view.set_dialogs(dialogs)
         self.show_conversation_view()
 
-    def on_messages_ready(self, messages: list[Message]):
-        self._current_messages = messages
-        self.conversation_view.set_messages(self.current_dialog, messages)
+    def on_messages_ready(self, dialog, messages):
+        self._messages_store[dialog.url] = (dialog, messages)
+
+    def on_agent_cycle_done(self, replied: int) -> None:
+        logger.info(f"Agent cycle finished. Replied to {replied} dialog(s).")
         self.conversation_view.set_controls_enabled(True)
-
-    def on_message_sent(self):
-        logger.info("Message sent successfully.")
-
-    def on_suggestion_ready(self, text: str):
-        self.conversation_view.set_compose_text(text)
 
     def on_error(self, msg: str):
         self.login_view.set_status(msg)
@@ -204,6 +188,7 @@ class MainController(QMainWindow):
         scrollbar.setValue(scrollbar.maximum())
 
     def closeEvent(self, event):
+        self._agent_timer.stop()
         logging.getLogger().removeHandler(self._log_handler)
         self.worker.submit("quit")
         super().closeEvent(event)

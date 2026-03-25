@@ -41,7 +41,9 @@ class Scenarios:
         page.context.storage_state(path=str(state_path))
         self._run_dir.save_html(page.content(), "login.html")
         user_id = str(page.evaluate("() => GLOBAL_user_id"))
-        logger.info(f"Login successful. Session saved to {state_path}. User ID: {user_id}.")
+        logger.info(
+            f"Login successful. Session saved to {state_path}. User ID: {user_id}."
+        )
         return Profile(
             email=credentials.email,
             state_path=state_path,
@@ -65,7 +67,10 @@ class Scenarios:
             href = link.get_attribute("href") or ""
             row = link.locator("div.message-container-link")
 
-            sender = row.locator("div.name strong").inner_text().strip()
+            contact_name = row.locator("div.name strong").inner_text().strip()
+            id_text = row.locator("div.name em").inner_text().strip()
+            contact_id = id_text.removeprefix("ID: ").strip()
+
             subject = (
                 row.locator("div.subject").inner_text().replace("Subject:", "").strip()
             )
@@ -76,17 +81,22 @@ class Scenarios:
 
             dialogs.append(
                 Dialog(
-                    url=href, sender=sender, subject=subject, date=date, unread=unread
+                    url=href,
+                    contact_name=contact_name,
+                    contact_id=contact_id,
+                    subject=subject,
+                    date=date,
+                    unread=unread,
                 )
             )
 
         return dialogs
 
     def fetch_messages(self, page: Page, dialog: Dialog) -> list[Message]:
-        logger.info(f"Fetching messages for dialog with {dialog.sender}.")
+        logger.info(f"Fetching messages for dialog with {dialog.contact_name}.")
         page.goto(dialog.url)
         page.wait_for_load_state("networkidle")
-        safe_sender = re.sub(r"[^\w\-]", "_", dialog.sender)
+        safe_sender = re.sub(r"[^\w\-]", "_", dialog.contact_name)
         self._run_dir.save_html(page.content(), f"messages_{safe_sender}.html")
 
         items = page.locator("div.profile-dialog-messages div.item")
@@ -105,16 +115,20 @@ class Scenarios:
 
             sender_id = item.get_attribute("data-user-id") or ""
 
-            messages.append(Message(sender=sender, body=body, date=date, sender_id=sender_id))
+            messages.append(
+                Message(sender=sender, body=body, date=date, sender_id=sender_id)
+            )
 
-        logger.info(f"Fetched {len(messages)} messages for dialog with {dialog.sender}.")
+        logger.info(
+            f"Fetched {len(messages)} messages for dialog with {dialog.contact_name}."
+        )
         return messages
 
     def send_message(self, page: Page, dialog: Dialog, text: str) -> None:
-        logger.info(f"Sending message to {dialog.sender}.")
+        logger.info(f"Sending message to {dialog.contact_name}.")
         page.goto(dialog.url)
         page.wait_for_load_state("networkidle")
         page.locator("#profile-dialog-messages-textarea").fill(text)
         page.locator("#profile-dialog-messages-form > button").click()
         page.wait_for_load_state("networkidle")
-        logger.info(f"Message sent to {dialog.sender}.")
+        logger.info(f"Message sent to {dialog.contact_name}.")

@@ -34,7 +34,7 @@ class TestScenarios:
         print(f"Found {len(dialogs)} dialog(s).")
         for d in dialogs:
             print(
-                f"  {'unread — ' if d.unread else ''}From: {d.sender} — {d.subject} ({d.date})"
+                f"  {'unread — ' if d.unread else ''}From: {d.contact_name} — {d.subject} ({d.date})"
             )
 
         assert len(dialogs) > 0, (
@@ -44,7 +44,7 @@ class TestScenarios:
     def test_scenario_fetch_messages(
         self, scenarios: Scenarios, authed_page: Page, dialog: Dialog
     ):
-        print(f"Fetching messages from dialog with {dialog.sender}...")
+        print(f"Fetching messages from dialog with {dialog.contact_name}...")
         messages = scenarios.fetch_messages(authed_page, dialog)
 
         print(f"Found {len(messages)} message(s).")
