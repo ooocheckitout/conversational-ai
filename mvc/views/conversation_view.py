@@ -143,9 +143,6 @@ class ConversationView(QWidget):
         self.refresh_btn.setEnabled(enabled)
         self.back_btn.setEnabled(enabled)
 
-    def set_compose_text(self, text: str) -> None:
-        pass
-
     def set_loading(self, loading: bool) -> None:
         """Show a temporary placeholder while messages are being fetched."""
         if loading:

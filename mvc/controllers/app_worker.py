@@ -79,7 +79,6 @@ class AppWorker(QObject):
     dialogs_ready = Signal(list)
     messages_ready = Signal(object, list)
     agent_cycle_done = Signal(int)
-    suggestion_ready = Signal(str)
     error = Signal(str)
 
     def __init__(self, run_dir: RunDir) -> None:
@@ -93,11 +92,13 @@ class AppWorker(QObject):
         self._chain = self._build_chain()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._current_profile: Profile | None = None
-        self._thread.start()
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
+    def start(self) -> None:
+        self._thread.start()
 
     def submit(self, task: str, **kwargs) -> None:
         logger.debug(f"Task submitted: {task}")
@@ -147,9 +148,10 @@ class AppWorker(QObject):
         self._new_page(storage_state=str(state_path) if state_path.exists() else None)
         self._page.goto(self._login_url)
         self._page.wait_for_load_state("networkidle")
-        if self._page.url == self._login_url:
+        try:
+            user_id = str(self._page.evaluate("() => GLOBAL_user_id"))
+        except Exception:
             raise Exception("Saved session has expired or is invalid. Please log in.")
-        user_id = str(self._page.evaluate("() => GLOBAL_user_id"))
         self._current_profile = Profile(
             email=email,
             state_path=state_path,
@@ -231,7 +233,7 @@ class AppWorker(QObject):
         logger.info(f"System prompt loaded from {_SYSTEM_PROMPT_PATH}.")
 
         primary = init_chat_model(
-            "google_genai:gemini-2.0-flash-preview-image-generation",
+            "google_genai:gemini-3-flash-preview",
             callbacks=[_LoggingCallbackHandler()],
         )
         fallback = init_chat_model(

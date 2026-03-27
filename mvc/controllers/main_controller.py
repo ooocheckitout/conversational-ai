@@ -107,6 +107,7 @@ class MainController(QMainWindow):
         self.worker.messages_ready.connect(self.on_messages_ready)
         self.worker.agent_cycle_done.connect(self.on_agent_cycle_done)
         self.worker.error.connect(self.on_error)
+        self.worker.start()
 
         self._agent_timer = QTimer(self)
         self._agent_timer.setInterval(60_000)
